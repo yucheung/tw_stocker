@@ -616,6 +616,13 @@
       "capital": 197657.0,
       "n_positions": 0,
       "n_closed_today": 0
+    },
+    {
+      "date": "2026-12-16",
+      "equity": 197657.0,
+      "capital": 197657.0,
+      "n_positions": 0,
+      "n_closed_today": 0
     }
   ],
   "daily_signals": [
