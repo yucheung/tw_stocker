@@ -1,3 +1,6 @@
+import pickle
+
+import numpy as np
 import pandas as pd
 
 from strategy.multifactor_c_data import MfcDataStore, market_symbols_from_info
@@ -135,3 +138,46 @@ def test_market_info_excludes_etfs_and_non_common_stock_types():
     )
 
     assert market_symbols_from_info(info) == ["2330.TW", "8299.TWO"]
+
+
+def test_price_update_skips_frames_without_any_valid_close(tmp_path):
+    def prices_provider(symbols, start_date, end_date):
+        frames = {}
+        for symbol in symbols:
+            if symbol == "1111.TW":
+                frames[symbol] = pd.DataFrame(
+                    {"Close": [100.0], "Volume": [1_000]},
+                    index=pd.to_datetime(["2026-09-10"]),
+                )
+            else:
+                frames[symbol] = pd.DataFrame(
+                    {"Close": [np.nan], "Volume": [0]},
+                    index=pd.to_datetime(["2026-09-10"]),
+                )
+        return frames
+
+    store = MfcDataStore(tmp_path, price_provider=prices_provider)
+    prices = store.update_prices(
+        ["1111.TW", "2222.TW"], "2026-09-10", initial_start_date="2026-09-10"
+    )
+    on_disk = pickle.loads((tmp_path / "market_prices.pkl").read_bytes())
+
+    assert "1111.TW" in prices and prices["1111.TW"]["Close"].tolist() == [100.0]
+    assert "2222.TW" not in prices
+    assert set(on_disk) == {"1111.TW"}
+
+
+def test_symbol_suffix_overrides_apply_to_fresh_and_cached_universe(tmp_path):
+    # Mirrors FinMind's conflicting rows observed on 2026-12-21.
+    info = pd.DataFrame(
+        {
+            "stock_id": ["3092", "3092", "6423", "6423", "6423", "2330"],
+            "type": ["tpex", "twse", "emerging", "tpex", "twse", "twse"],
+        }
+    )
+    fresh = MfcDataStore(tmp_path, info_provider=lambda: info).get_market_symbols(refresh=True)
+    cached = MfcDataStore(tmp_path).get_market_symbols()
+
+    assert "3092.TW" in fresh and "3092.TWO" not in fresh
+    assert "6423.TWO" in fresh and "6423.TW" not in fresh
+    assert cached == fresh

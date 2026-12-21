@@ -41,7 +41,14 @@ def build_market_membership(
         prior = per_year_turnover.get(year - 1)
         if prior is None:
             continue
-        ranked = sorted(prior.items(), key=lambda item: item[1], reverse=True)
+        # NaN sorts unpredictably under reverse=True and would silently take
+        # pool slots. Rank only finite, strictly positive prior-year turnover.
+        eligible = {
+            symbol: value
+            for symbol, value in prior.items()
+            if np.isfinite(value) and value > 0.0
+        }
+        ranked = sorted(eligible.items(), key=lambda item: item[1], reverse=True)
         membership[year] = [symbol for symbol, _ in ranked[:top_n]]
     return membership
 

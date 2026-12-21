@@ -132,3 +132,21 @@ def test_rebalance_orders_resize_retained_names_and_only_sell_the_overweight_sha
         ("buy", "2317.TW", None),
     ]
     assert orders[1]["slot_amount"] == 50_000.0
+
+
+def test_market_pool_drops_nan_and_zero_turnover_and_keeps_benchmark():
+    dates = pd.to_datetime(["2020-01-02", "2020-12-30", "2021-01-04", "2021-12-30"])
+    prices = {
+        "0050.TW": _prices(dates, close=100.0, volume=500),
+        "1111.TW": _prices(dates, close=20.0, volume=100),
+        "2222.TW": _prices(dates, close=10.0, volume=100),
+        "3333.TW": _prices(dates, close=10.0, volume=0),
+        "4444.TW": _prices(dates, close=10.0, volume=100),
+    }
+    prices["2222.TW"].loc[pd.Timestamp("2020-12-30"), "Turnover"] = 5_000.0
+    prices["4444.TW"]["Turnover"] = np.nan
+
+    membership = build_market_membership(prices, top_n=4)
+
+    # 3333 has zero turnover and 4444 has NaN turnover: neither takes a slot.
+    assert membership[2021] == ["0050.TW", "2222.TW", "1111.TW"]

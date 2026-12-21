@@ -14,6 +14,45 @@ import pandas as pd
 
 from strategy.multifactor_c import BENCHMARK_SYMBOL
 
+# FinMind taiwan_stock_info() (queried 2026-12-21) returns conflicting historical
+# `type` rows for these stock_ids: ten have both tpex and twse rows, 6423 also
+# has emerging/tpex/twse rows. market_symbols_from_info emits one suffix per row,
+# so both suffixes enter the universe. Only the suffix below has real cached
+# closes through 2026-12-21 (452-477 valid bars; the other suffix has 0).
+# Source: FinMind Dataset.TaiwanStockInfo, 2026-12-21; cross-checked against
+# market_prices.pkl in independent_sim_data_mfc/cache (same date).
+# Applied at universe generation only -- never edit cached market_symbols.json,
+# which is replaced on the next TTL refresh.
+SYMBOL_SUFFIX_OVERRIDES: dict[str, str] = {
+    "3092": ".TW",
+    "3652": ".TW",
+    "4736": ".TW",
+    "5236": ".TW",
+    "6426": ".TW",
+    "6438": ".TW",
+    "6446": ".TW",
+    "6472": ".TW",
+    "6589": ".TW",
+    "8476": ".TW",
+    "6423": ".TWO",
+}
+
+
+def apply_symbol_suffix_overrides(symbols: list[str]) -> list[str]:
+    """Collapse conflicted FinMind suffixes to the locally verified listing."""
+    present = {symbol.split(".")[0] for symbol in symbols}
+    resolved = [
+        symbol
+        for symbol in symbols
+        if symbol.split(".")[0] not in SYMBOL_SUFFIX_OVERRIDES
+    ]
+    resolved.extend(
+        f"{stock_id}{suffix}"
+        for stock_id, suffix in SYMBOL_SUFFIX_OVERRIDES.items()
+        if stock_id in present
+    )
+    return sorted(set(resolved))
+
 
 def market_symbols_from_info(info: pd.DataFrame) -> list[str]:
     """Mirror engine v3's TWSE/TPEx common-stock universe filter."""
@@ -25,7 +64,7 @@ def market_symbols_from_info(info: pd.DataFrame) -> list[str]:
         if suffix is None or len(stock_id) != 4 or not stock_id.isdigit() or stock_id.startswith("00"):
             continue
         symbols.append(f"{stock_id}{suffix}")
-    return sorted(set(symbols))
+    return apply_symbol_suffix_overrides(symbols)
 
 
 class MfcDataStore:
@@ -163,11 +202,11 @@ class MfcDataStore:
             except (KeyError, ValueError):
                 age = max_age_days + 1
             if not refresh and age <= max_age_days:
-                return list(cached["symbols"])
+                return apply_symbol_suffix_overrides(list(cached["symbols"]))
 
         try:
             info = self.info_provider()
-            symbols = market_symbols_from_info(info)
+            symbols = apply_symbol_suffix_overrides(market_symbols_from_info(info))
             if BENCHMARK_SYMBOL not in symbols:
                 symbols.append(BENCHMARK_SYMBOL)
             payload = {
@@ -221,6 +260,10 @@ class MfcDataStore:
                     merged["Turnover_MA20"] = merged["Turnover"].rolling(window=20).mean()
                     merged["MA20"] = merged["Close"].rolling(window=20).mean()
                     merged["MA60"] = merged["Close"].rolling(window=60).mean()
+                if "Close" not in merged.columns or merged["Close"].notna().sum() == 0:
+                    # A fetched shell with no usable close must not be written
+                    # back to the cache. A-1 keeps existing shells out of the pool.
+                    continue
                 prices[symbol] = merged
             self._atomic_pickle(self.price_path, prices)
         if not refresh_symbols:
