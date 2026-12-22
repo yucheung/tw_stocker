@@ -6,7 +6,8 @@ VPS 永不直連 D1。D1 的唯一寫入入口是 Worker 的 /api/vps/sync/*（S
   - push_backtest_status()：回測狀態機每次轉移時推送（冪等 upsert）
   - push_paper_snapshot()：paper 快照推送（每日 cron / 手動觸發）
   - 指數退避重試（1s → 2s → 4s → 8s，含 jitter，上限 5 次）
-  - 失敗不拋例外：記錄 last_sync 供 /health 顯示，交由 heartbeat 補推
+  - 同時帶 CF-Access-* 與 X-Twstocker-Sync-Token：Access 邊緣會吃掉前者，Worker 用後者驗證
+  - 失敗不拋例外：記錄 last_sync 供 /health 顯示，非終態交由 heartbeat 補推
 
 注意：所有 push 皆為「盡力而為」— 失敗絕不阻塞回測主流程。
 """
@@ -41,6 +42,7 @@ class SyncClient:
         self.base_url = config.WORKER_URL
         self.client_id = config.SYNC_CLIENT_ID
         self.client_secret = config.SYNC_CLIENT_SECRET
+        self.push_token = config.SYNC_PUSH_TOKEN
         self._http: Optional[httpx.AsyncClient] = None
         self.enabled = bool(self.base_url and self.client_id and self.client_secret)
 
@@ -52,6 +54,8 @@ class SyncClient:
                 headers={
                     "CF-Access-Client-Id": self.client_id,
                     "CF-Access-Client-Secret": self.client_secret,
+                    # Access 邊緣會吃掉 CF-Access-*，Worker 改用自訂標頭驗證（worker/src/auth.ts）
+                    "X-Twstocker-Sync-Token": self.push_token,
                     "Content-Type": "application/json",
                 },
             )
@@ -109,9 +113,9 @@ class SyncClient:
                     logger.error("push %s 回 4xx（不重試）: %s %s", path, resp.status_code, resp.text[:300])
                     self._record(sync_key, ok=False, error=f"HTTP {resp.status_code}: {resp.text[:200]}")
                     return False
-                logger.warning("push %s 回 %s（第 %d/%d 次）", path, resp.status_code, attempts, max_attempts)
+                logger.debug("push %s 回 %s（第 %d/%d 次）", path, resp.status_code, attempts, max_attempts)
             except (httpx.HTTPError, asyncio.TimeoutError) as exc:
-                logger.warning("push %s 失敗（第 %d/%d 次）: %s", path, attempts, max_attempts, exc)
+                logger.debug("push %s 失敗（第 %d/%d 次）: %s", path, attempts, max_attempts, exc)
 
             if attempts < max_attempts:
                 # 指數退避 + jitter，避免 thundering herd
@@ -119,6 +123,7 @@ class SyncClient:
                 await asyncio.sleep(delay + jitter)
                 delay = min(delay * 2, BACKOFF_MAX)
 
+        logger.warning("push %s 失敗：重試 %d 次仍失敗", path, max_attempts)
         self._record(sync_key, ok=False, error=f"重試 {max_attempts} 次仍失敗")
         return False
 

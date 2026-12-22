@@ -12,6 +12,7 @@ tw_stocker VPS API — 共用設定
   CF_ACCESS_CLIENT_SECRET      入站驗證：Worker → VPS 的 Service Token Secret
   SYNC_CF_ACCESS_CLIENT_ID     （選用）出站推送用 Client ID，缺省時沿用 CF_ACCESS_CLIENT_ID
   SYNC_CF_ACCESS_CLIENT_SECRET （選用）出站推送用 Secret，缺省時沿用 CF_ACCESS_CLIENT_SECRET
+  SYNC_PUSH_TOKEN               Worker 自訂推送標頭 X-Twstocker-Sync-Token 的值（Access 邊緣吃 CF-Access-* 時的通訊通道）
   WORKER_URL                   出站推送目標 Worker 根網址（如 https://tw-stocker-web.yucheung.workers.dev）
   AI_REPORT_SCRIPT             回測子程序腳本路徑（預設 {TW_STOCKER_ROOT}/ai_report.py）
   CORS_ORIGINS                 允許的 CORS origins，逗號分隔（預設 *，VPS 僅經隧道存取）
@@ -50,6 +51,9 @@ CF_ACCESS_CLIENT_SECRET = os.getenv("CF_ACCESS_CLIENT_SECRET", "")
 # --- 出站推送 Service Token（VPS → Worker 用；可與入站不同 token） ---
 SYNC_CLIENT_ID = os.getenv("SYNC_CF_ACCESS_CLIENT_ID", CF_ACCESS_CLIENT_ID)
 SYNC_CLIENT_SECRET = os.getenv("SYNC_CF_ACCESS_CLIENT_SECRET", CF_ACCESS_CLIENT_SECRET)
+
+# --- Worker 自訂推送標頭（對應 Worker worker/src/auth.ts 的 X-Twstocker-Sync-Token） ---
+SYNC_PUSH_TOKEN = os.getenv("SYNC_PUSH_TOKEN", "")
 
 # --- 出站推送目標 Worker ---
 WORKER_URL = os.getenv("WORKER_URL", "").rstrip("/")

@@ -22,6 +22,8 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+# 降噪：Push 失敗時 httpx 每次重試都會印一行 INFO（302 時期單日破 2 萬行）
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger("vps_api")
 
 

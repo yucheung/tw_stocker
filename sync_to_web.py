@@ -14,6 +14,7 @@ Usage:
 Environment:
     CF_ACCESS_SERVICE_TOKEN_ID      — Cloudflare Access Client ID (required for live sync)
     CF_ACCESS_SERVICE_TOKEN_SECRET  — Cloudflare Access Client Secret (required for live sync)
+    SYNC_PUSH_TOKEN                 — 自訂推送標頭 X-Twstocker-Sync-Token 的值（Access 邊緣吃 CF-Access-* 時必備）
 
 Requirements:
     pip install requests
@@ -218,10 +219,14 @@ def post_with_retry(url: str, payload: dict, dry_run: bool = False) -> Optional[
 
     token_id = os.environ.get("CF_ACCESS_SERVICE_TOKEN_ID", "")
     token_secret = os.environ.get("CF_ACCESS_SERVICE_TOKEN_SECRET", "")
+    sync_token = os.environ.get("SYNC_PUSH_TOKEN", "")
     headers = {"Content-Type": "application/json"}
     if token_id and token_secret:
         headers["CF-Access-Client-Id"] = token_id
         headers["CF-Access-Client-Secret"] = token_secret
+    # Access 邊緣會吃掉 CF-Access-*，Worker 以自訂標頭驗證（與 vps_api/sync.py 同源）
+    if sync_token:
+        headers["X-Twstocker-Sync-Token"] = sync_token
 
     if dry_run:
         log.info("[DRY-RUN] Would POST to %s", url)

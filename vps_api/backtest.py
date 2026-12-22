@@ -40,6 +40,12 @@ STATUS_FAILED = "failed"
 STATUS_CANCELLED = "cancelled"
 TERMINAL_STATES = {STATUS_DONE, STATUS_FAILED, STATUS_CANCELLED}
 
+
+def _needs_push(job: Job) -> bool:
+    """heartbeat 只補推非終態任務；終態（done/failed/cancelled）不再重推。"""
+    return job.push_dirty and job.status not in TERMINAL_STATES
+
+
 HEARTBEAT_INTERVAL = 30.0   # 補推失敗狀態的間隔（秒）
 
 
@@ -426,22 +432,26 @@ class BacktestQueue:
 
     async def _push_status(self, job: Job) -> None:
         """
-        推送目前狀態到 Worker。失敗時 job.push_dirty=True，
+        推送目前狀態到 Worker。失敗時僅非終態任務留 push_dirty=True，
         由 heartbeat 每 30s 補推（Worker 端 upsert 冪等，重推安全）。
+        終態（done/failed/cancelled）只嘗試本次推送，失敗也不再補推。
         """
         job.push_dirty = True
         ok = await sync.push_backtest_status(job.push_payload())
         if ok:
             job.push_dirty = False
+        elif job.status in TERMINAL_STATES:
+            job.push_dirty = False
+            logger.warning("[%s] 終態推送失敗（status=%s），不再補推", job.job_id, job.status)
         else:
             logger.warning("[%s] 狀態推送失敗（status=%s），等待 heartbeat 補推",
                            job.job_id, job.status)
 
     async def _heartbeat_loop(self) -> None:
-        """定期補推所有 push_dirty 的任務（隧道中斷復原機制）。"""
+        """定期補推非終態且 push_dirty 的任務（隧道中斷復原機制）。"""
         while True:
             await asyncio.sleep(HEARTBEAT_INTERVAL)
-            dirty = [j for j in self._jobs.values() if j.push_dirty]
+            dirty = [j for j in self._jobs.values() if _needs_push(j)]
             for job in dirty:
                 asyncio.create_task(self._push_status(job))
 
