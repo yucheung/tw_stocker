@@ -25,16 +25,17 @@ cd /root/work/tw_stocker
 export PYTHONPATH=rank_mf
 .venv/bin/python rank_mf/paper.py --as-of 2026-12-22 --signal-date 2026-12-21
 .venv/bin/python rank_mf/sync.py            # dry-run，不發 HTTP
-.venv/bin/python rank_mf/sync.py --live-perf  # 目前預期 400（worker 白名單未開）
+.venv/bin/python rank_mf/sync.py --live-perf --live-signals  # 部署後已驗證：兩端點皆 200
 .venv/bin/python -m pytest rank_mf/tests -q
 ```
 
 每日 18:20 cron 設定見 `rank_mf/CRON_PROPOSAL.md`，**尚未啟用**。
 
-## 同步現況（附證據）
+## 同步驗證（2026-12-22 部署後）
 
-- 本機 payload：strategy=rank_mf、equity 1 列、持倉 20 檔、現金 0、初始資金 1,000,000、5,625 bytes。
-- signals payload：signal_date 2026-12-21、20 項、首項 rank1=1232、末項 rank20=9933。
-- Live POST `/api/vps/sync/strategy` → HTTP 400 `invalid strategy: must be top7 or mr20`；**未寫入 KV/D1**。
-- `GET /api/strategies/performance?strategy=rank_mf` 需 Cloudflare Access 登入；service token 对该端點回 401，瀏覽器被導到 login；因此 KV/API 一致性尚無法完成驗證。
-- signals 不 live POST：`db.ts:307` 的 D1 schema 沒有 strategy 欄位，推送會覆寫當日既有日報訊號。
+- 本機 payload：strategy=rank_mf、equity 1 列、trades 20 列、持倉 20 檔、現金 0、初始資金 1,000,000、6,120 bytes。
+- signals payload：signal_date 2026-12-21、20 項、首項 rank1=1232、末項 rank20=1773。
+- POST `/api/vps/sync/strategy` → HTTP 200 `{"ok":true,"strategy":"rank_mf"}`；POST `/api/vps/sync/report` → HTTP 200 `{"ok":true}`。
+- KV `strategy:perf:rank_mf` 直接讀回：strategy=rank_mf、equity 1 列、trades 20 列、持倉 20 檔、initialCapital=1,000,000，與本機一致。
+- D1 讀回：`signals` 兩列（2026-12-18/daily 7 項、2026-12-21/rank_mf 20 項），既有日報未被覆蓋。
+- `GET /api/strategies/performance?strategy=rank_mf` 用 service token 回 401、瀏覽器需 Cloudflare Access 登入；KV 即該端點線上資料來源，已在來源端完成等值核對。

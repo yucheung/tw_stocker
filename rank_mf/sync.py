@@ -127,7 +127,7 @@ def main() -> None:
     else:
         print("PERF_POST", json.dumps({"dry_run": True, "url": PERF_ENDPOINT}))
     if args.live_signals:
-        print("SIGNAL_POST_SKIPPED", "D1 signal schema has no strategy column; refusing to clobber daily report")
+        print("SIGNAL_POST", json.dumps(post(REPORT_ENDPOINT, signals), ensure_ascii=False))
     else:
         print("SIGNAL_POST", json.dumps({"dry_run": True, "url": REPORT_ENDPOINT}))
     print("DEVIATIONS", json.dumps(DEVIATIONS, ensure_ascii=False))
