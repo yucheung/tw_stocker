@@ -178,32 +178,39 @@ def build_report_payload(
     Transform data into ReportSyncPayload:
     {
         signal_date: str,
-        items: [...]
+        items: [{rank, code, name_zh}]
     }
+    優先讀 paper_equity.json:daily_signals 最新一日（date + tickers）；
+    HTML 僅在沒有結構化明細時當 fallback，不得覆蓋結構化結果。
+    來源沒有中文股名 → name_zh 明確寫 None，不臆造資料。
     """
-    # Prefer daily_signals from paper_equity.json
-    daily_signals = paper_data.get("daily_signals", [])
-    if daily_signals:
-        # Use the most recent signal entry
-        latest = daily_signals[-1]
-        signal_date = latest.get("date", datetime.now(timezone.utc).strftime("%Y-%m-%d"))
-        signals = daily_signals  # include all
-    else:
-        signal_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-        signals = []
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    # Merge HTML signal_items if available
+    # 1. 結構化來源：paper_equity.json daily_signals 最新一筆
+    daily_signals = paper_data.get("daily_signals") or []
+    if daily_signals:
+        latest = daily_signals[-1] if isinstance(daily_signals[-1], dict) else {}
+        signal_date = latest.get("date") or today
+        tickers = latest.get("tickers") or []
+        structured_items = [
+            {"rank": idx + 1, "code": str(code), "name_zh": None}
+            for idx, code in enumerate(tickers)
+            if str(code).strip()
+        ]
+        if structured_items:
+            log.info("訊號來源=daily_signals date=%s items=%d", signal_date, len(structured_items))
+            return {"signal_date": signal_date, "items": structured_items}
+        log.warning("daily_signals 最新一筆沒有 tickers，改用 fallback")
+
+    # 2. Fallback：僅在結構化來源缺失／無明細時使用
+    signal_date = today
     signal_items = []
     if html_signals and html_signals.get("signal_items"):
         signal_items = html_signals["signal_items"]
     elif html_signals and html_signals.get("signal_date"):
         signal_date = html_signals["signal_date"]
-
-    # Try to extract signal_items from paper_equity.json if not in HTML
-    # The paper_equity.json sometimes has detailed signal items at the end
     if not signal_items and paper_data.get("signal_items"):
         signal_items = paper_data["signal_items"]
-
     return {
         "signal_date": signal_date,
         "items": signal_items,

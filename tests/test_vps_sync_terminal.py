@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import os
 import unittest
+from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -194,6 +196,60 @@ class TestSyncToWebHeader(unittest.TestCase):
                 post.return_value.json.return_value = {}
                 sync_to_web.post_with_retry("https://worker.example/api/vps/sync/report", {})
         self.assertNotIn("X-Twstocker-Sync-Token", post.call_args.kwargs["headers"])
+
+
+class TestSignalItemsSource(unittest.TestCase):
+    """signal_items 必須來自 paper_equity.json:daily_signals，HTML 不得覆蓋。"""
+
+    CODES = ["7765", "2464", "2345", "6285", "3661", "3715", "4916"]
+
+    @staticmethod
+    def _paper(*entries):
+        return {"daily_signals": list(entries)}
+
+    def test_structured_source_wins_and_fields_are_explicit(self):
+        paper = self._paper(
+            {"date": "2026-12-17", "tickers": ["0001"]},
+            {"date": "2026-12-18", "tickers": self.CODES},
+        )
+        html = {"signal_date": "1999-01-01",
+                "signal_items": [{"rank": 1, "code": "9999", "name_zh": "假資料"}]}
+        payload = sync_to_web.build_report_payload(paper, html)
+        self.assertEqual(payload["signal_date"], "2026-12-18")
+        self.assertEqual(len(payload["items"]), 7)
+        self.assertEqual([i["rank"] for i in payload["items"]], list(range(1, 8)))
+        self.assertEqual([i["code"] for i in payload["items"]], self.CODES)
+        self.assertTrue(all(i["name_zh"] is None for i in payload["items"]))
+        self.assertNotIn("9999", [i["code"] for i in payload["items"]])
+
+    def test_html_fallback_only_when_no_structured_detail(self):
+        html = {"signal_date": "2026-12-18",
+                "signal_items": [{"rank": 1, "code": "1234", "name_zh": None}]}
+        payload = sync_to_web.build_report_payload({}, html)
+        # 既有行為：html 有 items 時 items 照用，日期仍用今天
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        self.assertEqual(payload["signal_date"], today)
+        self.assertEqual(payload["items"], html["signal_items"])
+
+        # html 只有日期時，日期走 fallback
+        payload = sync_to_web.build_report_payload({}, {"signal_date": "2026-12-18"})
+        self.assertEqual(payload["signal_date"], "2026-12-18")
+        self.assertEqual(payload["items"], [])
+
+    def test_empty_tickers_falls_back(self):
+        paper = self._paper({"date": "2026-12-18", "tickers": []})
+        html = {"signal_date": "2026-12-17",
+                "signal_items": [{"rank": 1, "code": "5678", "name_zh": None}]}
+        payload = sync_to_web.build_report_payload(paper, html)
+        self.assertEqual(payload["items"], html["signal_items"])
+
+    def test_real_local_file_matches_latest_daily_signals(self):
+        paper = sync_to_web.load_paper_equity(Path("/root/work/tw_stocker/paper_equity.json"))
+        latest = paper["daily_signals"][-1]
+        payload = sync_to_web.build_report_payload(paper, {})
+        self.assertEqual(payload["signal_date"], latest["date"])
+        self.assertEqual([i["code"] for i in payload["items"]], latest["tickers"])
+        self.assertEqual(len(payload["items"]), 7)
 
 
 if __name__ == "__main__":
