@@ -126,8 +126,10 @@ class MatrixData:
         for sid, df in data.items():
             if sid not in self.symbols or df.empty:
                 continue
-            per[sid] = df["PER"].reindex(self.dates).ffill(limit=10)
-            pbr[sid] = df["PBR"].reindex(self.dates).ffill(limit=10)
+            # Monthly TWSE snapshots need a longer carry than 10 sessions;
+            # 45 sessions covers a full month without crossing into the next snapshot.
+            per[sid] = df["PER"].reindex(self.dates).ffill(limit=45)
+            pbr[sid] = df["PBR"].reindex(self.dates).ffill(limit=45)
         per_df = pd.DataFrame(per, index=self.dates).astype(np.float32).reindex(columns=self.symbols)
         pbr_df = pd.DataFrame(pbr, index=self.dates).astype(np.float32).reindex(columns=self.symbols)
         roe = (pbr_df / per_df.where(per_df > 0)).astype(np.float32)
