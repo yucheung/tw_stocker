@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Sync rank_mf perf/signals to tw_stocker-web using the existing push token.
 
-Dry-run by default. Live perf POST currently returns HTTP 400 because the
-Worker whitelist only accepts top7/mr20; no local or remote data is changed.
-Signal live POST is intentionally gated: the D1 signal schema has no strategy
-column, so pushing would clobber the existing daily report.
+Dry-run by default. Live POST sends both the sync token and the Cloudflare
+Access service token (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET) so
+VPS-side cron is not redirected to the Access login page.
 """
 from __future__ import annotations
 
@@ -41,7 +40,9 @@ def load_env(path: Path) -> None:
 
 def headers() -> dict[str, str]:
     h = {"Content-Type": "application/json", "Accept": "application/json"}
-    cid, secret = os.environ.get("CF_ACCESS_SERVICE_TOKEN_ID"), os.environ.get("CF_ACCESS_SERVICE_TOKEN_SECRET")
+    # .env 使用 CF_ACCESS_CLIENT_ID/SECRET；保留舊名 CF_ACCESS_SERVICE_TOKEN_* 相容
+    cid = os.environ.get("CF_ACCESS_CLIENT_ID") or os.environ.get("CF_ACCESS_SERVICE_TOKEN_ID")
+    secret = os.environ.get("CF_ACCESS_CLIENT_SECRET") or os.environ.get("CF_ACCESS_SERVICE_TOKEN_SECRET")
     token = os.environ.get("SYNC_PUSH_TOKEN")
     if cid:
         h["CF-Access-Client-Id"] = cid

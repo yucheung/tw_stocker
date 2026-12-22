@@ -8,6 +8,7 @@ import pytest
 from config import BUY_RATE, SELL_RATE, INITIAL_CAPITAL
 from market import signal_rows
 from paper import init_state, limit_locked
+from sync import headers
 
 sys_path = None
 
@@ -58,3 +59,24 @@ def test_signal_weights_and_liquidity():
     prices["9999"]["Turnover"] = 1_000_000.0
     rows2 = signal_rows(prices, revenue, per, "2026-06-15", top_n=20, liquidity_min=20_000_000.0)
     assert all(r["code"] != "9999" for r in rows2)
+
+
+def test_sync_headers_include_access_service_token(monkeypatch):
+    for k in ["CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET", "CF_ACCESS_SERVICE_TOKEN_ID",
+              "CF_ACCESS_SERVICE_TOKEN_SECRET", "SYNC_PUSH_TOKEN"]:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("CF_ACCESS_CLIENT_ID", "test-access-id")
+    monkeypatch.setenv("CF_ACCESS_CLIENT_SECRET", "test-access-secret")
+    monkeypatch.setenv("SYNC_PUSH_TOKEN", "test-sync-token")
+    h = headers()
+    assert h["CF-Access-Client-Id"] == "test-access-id"
+    assert h["CF-Access-Client-Secret"] == "test-access-secret"
+    assert h["X-Twstocker-Sync-Token"] == "test-sync-token"
+    # Legacy env names remain supported.
+    monkeypatch.delenv("CF_ACCESS_CLIENT_ID", raising=False)
+    monkeypatch.delenv("CF_ACCESS_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("CF_ACCESS_SERVICE_TOKEN_ID", "legacy-id")
+    monkeypatch.setenv("CF_ACCESS_SERVICE_TOKEN_SECRET", "legacy-secret")
+    h2 = headers()
+    assert h2["CF-Access-Client-Id"] == "legacy-id"
+    assert h2["CF-Access-Client-Secret"] == "legacy-secret"
