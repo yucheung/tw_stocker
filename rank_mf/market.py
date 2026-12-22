@@ -115,7 +115,7 @@ def signal_rows(prices: dict, revenue: dict, per: dict, as_of: str,
         if len(turn) < 15:
             continue
         turnover20 = float(turn.mean())
-        if not np.isfinite(turnover20) or turnover20 < liquidity_min:
+        if not np.isfinite(turnover20) or turnover20 <= 0:
             continue
         mom = float(close.iloc[-1] / close.iloc[-61] - 1) if close.iloc[-61] > 0 else np.nan
         rev = _latest_row(revenue.get(sid), date, "rev_yoy")
@@ -132,8 +132,10 @@ def signal_rows(prices: dict, revenue: dict, per: dict, as_of: str,
     rev = df["rev_yoy"].replace([np.inf, -np.inf], np.nan).fillna(med["rev_yoy"] if np.isfinite(med["rev_yoy"]) else -0.1)
     roe = df["roe_proxy"].replace([np.inf, -np.inf], np.nan).fillna(med["roe_proxy"] if np.isfinite(med["roe_proxy"]) else 0.0)
     mom = df["mom60"].replace([np.inf, -np.inf], np.nan).fillna(med["mom60"] if np.isfinite(med["mom60"]) else 0.0)
+    # Percentile ranks are computed over the full cross-section (same as the
+    # backtest), then the liquidity filter is applied before taking top_n.
     df["score"] = 0.40 * rev.rank(pct=True) + 0.30 * roe.rank(pct=True) + 0.30 * mom.rank(pct=True)
-    df = df.sort_values("score", ascending=False).head(top_n).reset_index(drop=True)
+    df = df[df["turnover20"] >= liquidity_min].sort_values("score", ascending=False).head(top_n).reset_index(drop=True)
     df.insert(0, "rank", df.index + 1)
     return df[["rank", "code", "score", "rev_yoy", "roe_proxy", "mom60", "turnover20"]].to_dict("records")
 

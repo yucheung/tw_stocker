@@ -1,2 +1,2 @@
-date,equity,benchmark_equity
-2026-12-22,991344.898809054,1018888.8549804686
+date,cash,market_value,equity,daily_return,cumulative_return,benchmark_close,benchmark_equity,benchmark_return,excess_return,drawdown,stale_marks,stale_ratio
+2026-12-22,-7.275957614183426e-12,987954.3827844983,987954.3827844983,0.0,-0.01204561721550168,91.25,1000000.0,0.0,-0.01204561721550168,0.0,0.0,0.0

@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from config import DEVIATIONS, INITIAL_CAPITAL, STATE_DIR, STRATEGY
 
 BASE_URL = os.environ.get("TW_STOCKER_WEB_URL", "https://tw-stocker-web.yucheung.workers.dev").rstrip("/")
@@ -59,12 +61,25 @@ def build_payloads() -> tuple[dict[str, Any], dict[str, Any]]:
     trades = []
     for date, fills in state.get("executions", {}).items():
         for fill in fills:
-            trades.append({"date": date, **fill})
+            trades.append({
+                "trade_id": f"{date}-{fill['code']}-{fill['side']}",
+                "ticker": fill["code"], "signal_date": state.get("last_signal_date", ""),
+                "entry_date": date if fill["side"] == "BUY" else "",
+                "exit_date": date if fill["side"] == "SELL" else "",
+                "entry_price": fill["price"], "exit_price": "",
+                "shares": fill["shares"], "atr": "", "tp_price": "", "sl_price": "",
+                "days_held": "", "exit_reason": "REBALANCE" if fill["side"] == "SELL" else "",
+                "buy_cost": fill["price"] * fill["shares"] * 0.0023 if fill["side"] == "BUY" else "",
+                "sell_cost": fill["price"] * fill["shares"] * 0.0053 if fill["side"] == "SELL" else "",
+                "slippage_cost": fill["price"] * fill["shares"] * 0.0005,
+                "gross_pnl": "", "net_pnl": "", "net_return_pct": "",
+            })
+    trades_csv = pd.DataFrame(trades).to_csv(index=False) if trades else ""
     perf = {
         "strategy": STRATEGY,
         "performanceMd": (STATE_DIR / "performance.md").read_text(encoding="utf-8") if (STATE_DIR / "performance.md").exists() else "",
         "equityCsv": equity_csv,
-        "tradesCsv": json.dumps(trades, ensure_ascii=False),
+        "tradesCsv": trades_csv,
         "positions": state.get("positions"),
         "cash": state.get("cash"),
         "initialCapital": state.get("initial_capital", INITIAL_CAPITAL),
@@ -74,6 +89,7 @@ def build_payloads() -> tuple[dict[str, Any], dict[str, Any]]:
     rows = state.get("signals", {}).get(signal_date, []) if signal_date else []
     signals = {
         "signal_date": signal_date,
+        "strategy": STRATEGY,
         "report_url": None,
         "items": [{"rank": int(r["rank"]), "code": r["code"], "name_zh": None} for r in rows],
     }

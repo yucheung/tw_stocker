@@ -178,14 +178,29 @@ def run(as_of: str, do_refresh: bool = True, do_execute: bool = True,
     b0_series = bench[bench.index <= pd.Timestamp(start_key)]
     b0 = float(b0_series.iloc[-1]) if len(b0_series) else (float(bench.iloc[0]) if len(bench) else np.nan)
     bench_eq = float(bench_valid.iloc[-1] / b0 * INITIAL_CAPITAL) if len(bench_valid) and b0 > 0 else np.nan
-    state["equity_history"].append({"date": str(mark_date)[:10], "equity": equity,
-                                    "benchmark_equity": bench_eq})
+    md_str = str(mark_date)[:10]
+    state["equity_history"] = [h for h in state["equity_history"] if h["date"] != md_str]
+    state["equity_history"].append({"date": md_str, "equity": equity,
+                                    "benchmark_equity": bench_eq,
+                                    "benchmark_close": float(bench_valid.iloc[-1]) if len(bench_valid) else np.nan})
     save_state(state)
 
     hist = pd.DataFrame(state["equity_history"])
     hist["date"] = pd.to_datetime(hist["date"])
     hist = hist.set_index("date")
-    hist.to_csv(EQUITY_FILE, encoding="utf-8")
+    hist["cash"] = state["cash"]
+    hist["market_value"] = hist["equity"] - state["cash"]
+    hist["daily_return"] = hist["equity"].pct_change().fillna(0.0)
+    hist["cumulative_return"] = hist["equity"] / INITIAL_CAPITAL - 1
+    hist["benchmark_return"] = hist["benchmark_equity"] / INITIAL_CAPITAL - 1
+    hist["excess_return"] = hist["cumulative_return"] - hist["benchmark_return"]
+    hist["drawdown"] = hist["equity"] / hist["equity"].cummax() - 1
+    hist["stale_marks"] = 0.0
+    hist["stale_ratio"] = 0.0
+    cols = ["cash", "market_value", "equity", "daily_return", "cumulative_return",
+            "benchmark_close", "benchmark_equity", "benchmark_return", "excess_return",
+            "drawdown", "stale_marks", "stale_ratio"]
+    hist[cols].to_csv(EQUITY_FILE, encoding="utf-8")
     years = max((hist.index[-1] - hist.index[0]).days / 365.25, 1 / 365.25)
     m_strategy = compute_metrics(hist["equity"], years=years)
     m_bench = compute_metrics(hist["benchmark_equity"], years=years)
