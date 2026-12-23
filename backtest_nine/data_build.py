@@ -23,8 +23,9 @@ import yfinance as yf
 
 API = "https://api.finmindtrade.com/api/v4/data"
 START = "2016-01-01"
-END = "2026-12-22"
-DEFAULT_CACHE = Path("/root/.hermes/cache/scratch/backtest9_cache")
+END = "2026-12-23"
+YF_END = (pd.Timestamp(END) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+DEFAULT_CACHE = Path("/root/work/tw_stocker/cache/backtest9_cache")
 
 
 def api(dataset: str, **params) -> list[dict]:
@@ -117,7 +118,7 @@ def yfinance_prices(universe: dict[str, dict], ids: list[str], batch: int = 100)
         chunk = live_ids[begin:begin + batch]
         syms = [universe[sid]["yf_symbol"] for sid in chunk]
         try:
-            raw = yf.download(syms, start=START, end=END, auto_adjust=False,
+            raw = yf.download(syms, start=START, end=YF_END, auto_adjust=False,
                               progress=False, threads=True, timeout=60)
         except Exception as exc:  # noqa: BLE001
             for sid in chunk:
@@ -155,9 +156,9 @@ def yfinance_prices(universe: dict[str, dict], ids: list[str], batch: int = 100)
 def delisted_prices(universe: dict[str, dict], ids: list[str], workers: int = 6):
     targets = [sid for sid in ids if universe[sid]["source"] == "delisted"]
     prices, _ = fetch_many("TaiwanStockPrice", targets, workers=workers, start_date=START,
-                           end_date="2026-12-22")
+                           end_date=END)
     dividends, _ = fetch_many("TaiwanStockDividend", targets, workers=workers,
-                              start_date=START, end_date="2026-12-22")
+                              start_date=START, end_date=END)
     frames: dict[str, pd.DataFrame] = {}
     div_missing = 0
     for sid, rows in prices.items():
@@ -199,7 +200,7 @@ def delisted_prices(universe: dict[str, dict], ids: list[str], workers: int = 6)
 
 def build_revenue(ids: list[str], workers: int = 6):
     raw, failures = fetch_many("TaiwanStockMonthRevenue", ids, workers=workers,
-                               start_date=START, end_date="2026-12-22")
+                               start_date=START, end_date=END)
     out: dict[str, pd.DataFrame] = {}
     proxy_count = 0
     for sid, rows in raw.items():
@@ -236,7 +237,7 @@ def _yoy(lookup: dict, key: int) -> float:
 
 def build_per(ids: list[str], workers: int = 6):
     raw, failures = fetch_many("TaiwanStockPER", ids, workers=workers,
-                               start_date=START, end_date="2026-12-22")
+                               start_date=START, end_date=END)
     out: dict[str, pd.DataFrame] = {}
     for sid, rows in raw.items():
         if not rows:
@@ -282,7 +283,7 @@ def main() -> None:
         atomic_pickle(cache / "per.pkl", per)
         print(f"revenue={len(rev)} proxy_rows={rev_proxy} per={len(per)}", flush=True)
 
-    bench = yf.download("0050.TW", start=START, end=END, auto_adjust=False, progress=False, timeout=60)
+    bench = yf.download("0050.TW", start=START, end=YF_END, auto_adjust=False, progress=False, timeout=60)
     if isinstance(bench.columns, pd.MultiIndex):
         bench = bench.xs("0050.TW", axis=1, level=-1)
     bench = bench.rename(columns={"Adj Close": "AdjClose"}).dropna(subset=["AdjClose"])

@@ -194,4 +194,5 @@ check_status.py
 
 # 大型資料與實驗產物不進版控（2026-10-20 瘦身）
 data/
+/cache/
 artifacts/experiments.sqlite

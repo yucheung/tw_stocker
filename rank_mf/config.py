@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-CACHE = Path("/root/.hermes/cache/scratch/backtest9_cache")
+CACHE = Path("/root/work/tw_stocker/cache/backtest9_cache")
 STATE_DIR = Path(__file__).resolve().parent / "state"
 INITIAL_CAPITAL = 1_000_000.0
 

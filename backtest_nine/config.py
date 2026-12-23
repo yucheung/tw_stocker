@@ -4,11 +4,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-CACHE = Path(os.environ.get("BACKTEST9_CACHE", "/root/.hermes/cache/scratch/backtest9_cache"))
+CACHE = Path(os.environ.get("BACKTEST9_CACHE", "/root/work/tw_stocker/cache/backtest9_cache"))
 OUTPUT = Path(__file__).resolve().parent / "output"
 
 BACKTEST_START = "2018-01-01"
-BACKTEST_END = "2026-12-21"
+BACKTEST_END = "2026-12-23"
 BENCHMARK = "0050"
 
 FEE_BUY = 0.0018          # 0.3% x 0.6
