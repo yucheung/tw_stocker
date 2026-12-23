@@ -21,9 +21,10 @@ import pandas as pd
 import requests
 import yfinance as yf
 
+from config import BACKTEST_END as END
+
 API = "https://api.finmindtrade.com/api/v4/data"
 START = "2016-01-01"
-END = "2026-12-23"
 YF_END = (pd.Timestamp(END) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 DEFAULT_CACHE = Path("/root/work/tw_stocker/cache/backtest9_cache")
 

@@ -2,13 +2,28 @@
 from __future__ import annotations
 
 import os
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 CACHE = Path(os.environ.get("BACKTEST9_CACHE", "/root/work/tw_stocker/cache/backtest9_cache"))
 OUTPUT = Path(__file__).resolve().parent / "output"
 
+
+def resolve_end() -> str:
+    """PIT-safe end date: Asia/Taipei today, overridable for historical backtests."""
+    today = datetime.now(ZoneInfo("Asia/Taipei")).date()
+    override = os.environ.get("BACKTEST9_END") or os.environ.get("BACKTEST_END")
+    if override:
+        end = date.fromisoformat(override)
+        if end > today:
+            raise ValueError(f"END {end} is in the future (PIT violation; today={today})")
+        return end.isoformat()
+    return today.isoformat()
+
+
 BACKTEST_START = "2018-01-01"
-BACKTEST_END = "2026-12-23"
+BACKTEST_END = resolve_end()
 BENCHMARK = "0050"
 
 FEE_BUY = 0.0018          # 0.3% x 0.6
