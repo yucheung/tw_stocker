@@ -197,3 +197,12 @@ check_status.py
 data/
 /cache/
 artifacts/experiments.sqlite
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+id_rsa*
+credentials*
+*.p12
+*.pfx
